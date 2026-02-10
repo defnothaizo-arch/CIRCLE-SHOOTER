@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Zombie Arena ULTRA</title>
+<style>
+body{margin:0;overflow:hidden;font-family:Arial;background:#060912;color:white}
+canvas{display:block}
+
+#menu{
+position:absolute;inset:0;display:flex;flex-direction:column;
+justify-content:center;align-items:center;background:#060912;
+animation:zoomIn 1s ease;
+}
+button{padding:15px 30px;margin:10px;font-size:20px;cursor:pointer;border:none;border-radius:10px}
+button:hover{transform:scale(1.1)}
+@keyframes zoomIn{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
+
+#hud{position:absolute;top:10px;left:10px;font-size:18px}
+#gameover{position:absolute;inset:0;display:none;justify-content:center;align-items:center;font-size:50px;background:#000a}
+</style>
+</head>
+<body>
+
+<div id="menu">
+<h1>🧟 ZOMBIE ARENA ULTRA</h1>
+<button onclick="startGame('normal')">Survival</button>
+<button onclick="startGame('hard')">Hard Mode</button>
+<button onclick="startGame('chaos')">Chaos Mode</button>
+<p>WASD Move | Mouse Shoot | Shift Dash | E Shop</p>
+</div>
+
+<div id="hud"></div>
+<div id="gameover">GAME OVER<br><small>Refresh to restart</small></div>
+<canvas id="game"></canvas>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+canvas.width=innerWidth; canvas.height=innerHeight;
+
+let gameRunning=false,gameMode="normal";
+let keys={},bullets=[],zombies=[],wave=1,score=0,coins=0;
+let boss=null;
+
+const arena={x:100,y:80,w:canvas.width-200,h:canvas.height-160};
+
+const player={
+x:canvas.width/2,y:canvas.height/2,size:18,
+speed:4,health:100,maxHealth:100,dashCD:0
+};
+
+document.addEventListener("keydown",e=>keys[e.key]=true);
+document.addEventListener("keyup",e=>keys[e.key]=false);
+document.addEventListener("click",shoot);
+
+function startGame(mode){
+document.getElementById("menu").style.display="none";
+gameMode=mode;gameRunning=true;
+spawnWave();gameLoop();
+}
+
+function shoot(e){
+if(!gameRunning)return;
+let ang=Math.atan2(e.clientY-player.y,e.clientX-player.x);
+bullets.push({x:player.x,y:player.y,dx:Math.cos(ang)*8,dy:Math.sin(ang)*8});
+}
+
+function spawnWave(){
+if(wave%5===0){spawnBoss();return;}
+let count=wave*(gameMode==="chaos"?7:4);
+for(let i=0;i<count;i++)
+zombies.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height,hp:3+wave*0.5,speed:1+wave*0.1});
+}
+
+function spawnBoss(){
+boss={x:200,y:200,size:50,hp:200+wave*20,speed:1.5};
+}
+
+function update(){
+if(keys.w)player.y-=player.speed;
+if(keys.s)player.y+=player.speed;
+if(keys.a)player.x-=player.speed;
+if(keys.d)player.x+=player.speed;
+
+player.x=Math.max(arena.x,Math.min(arena.x+arena.w,player.x));
+player.y=Math.max(arena.y,Math.min(arena.y+arena.h,player.y));
+
+if(keys.Shift && player.dashCD<=0){player.speed=10;player.dashCD=60}
+if(player.dashCD>0){player.dashCD--;if(player.dashCD===0)player.speed=4}
+
+bullets.forEach(b=>{b.x+=b.dx;b.y+=b.dy});
+
+zombies.forEach(z=>{
+let a=Math.atan2(player.y-z.y,player.x-z.x);
+z.x+=Math.cos(a)*z.speed;
+z.y+=Math.sin(a)*z.speed;
+
+if(Math.hypot(player.x-z.x,player.y-z.y)<25){
+player.health-=0.2;
+}
+});
+
+if(boss){
+let a=Math.atan2(player.y-boss.y,player.x-boss.x);
+boss.x+=Math.cos(a)*boss.speed;
+boss.y+=Math.sin(a)*boss.speed;
+if(Math.hypot(player.x-boss.x,player.y-boss.y)<60)player.health-=0.5;
+}
+
+bullets.forEach((b,bi)=>{
+zombies.forEach((z,zi)=>{
+if(Math.hypot(b.x-z.x,b.y-z.y)<20){
+z.hp--;bullets.splice(bi,1);
+if(z.hp<=0){zombies.splice(zi,1);score+=10;coins+=5;}
+}
+});
+if(boss && Math.hypot(b.x-boss.x,b.y-boss.y)<50){
+boss.hp-=2;bullets.splice(bi,1);
+if(boss.hp<=0){boss=null;wave++;spawnWave();}
+}
+});
+
+if(zombies.length===0 && !boss){wave++;spawnWave();}
+
+if(player.health<=0){
+gameRunning=false;
+document.getElementById("gameover").style.display="flex";
+}
+
+document.getElementById("hud").innerHTML=
+`❤️ ${Math.floor(player.health)} | 🌊 Wave ${wave} | 💰 ${coins} | 🏆 ${score}`;
+}
+
+function draw(){
+ctx.clearRect(0,0,canvas.width,canvas.height);
+
+// arena border
+ctx.strokeStyle="white"; ctx.lineWidth=4;
+ctx.strokeRect(arena.x,arena.y,arena.w,arena.h);
+
+// player
+ctx.fillStyle="cyan";
+ctx.beginPath();ctx.arc(player.x,player.y,player.size,0,Math.PI*2);ctx.fill();
+
+// health bar
+ctx.fillStyle="red";
+ctx.fillRect(player.x-20,player.y-30,40,5);
+ctx.fillStyle="lime";
+ctx.fillRect(player.x-20,player.y-30,40*(player.health/player.maxHealth),5);
+
+// bullets
+ctx.fillStyle="yellow";
+bullets.forEach(b=>{ctx.beginPath();ctx.arc(b.x,b.y,4,0,Math.PI*2);ctx.fill();});
+
+// zombies
+ctx.fillStyle="green";
+zombies.forEach(z=>{ctx.beginPath();ctx.arc(z.x,z.y,18,0,Math.PI*2);ctx.fill();});
+
+// boss
+if(boss){
+ctx.fillStyle="purple";
+ctx.beginPath();ctx.arc(boss.x,boss.y,boss.size,0,Math.PI*2);ctx.fill();
+ctx.fillStyle="red";ctx.fillRect(20,50,300,15);
+ctx.fillStyle="lime";ctx.fillRect(20,50,300*(boss.hp/(200+wave*20)),15);
+}
+}
+
+function gameLoop(){if(!gameRunning)return;update();draw();requestAnimationFrame(gameLoop);}
+</script>
+</body>
+</html>
